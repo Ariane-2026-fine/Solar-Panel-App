@@ -1,0 +1,102 @@
+{% extends "solar/base.html" %}
+{% block title %}{% if is_new %}Enter Meter Reading{% elif resubmit %}Correct & resubmit{% else %}Edit Reading{% endif %}{% endblock %}
+{% block content %}
+<div class="page-head"><div>
+  <div class="crumb"><a href="{% url 'reading_list' %}">Meter Readings</a> / {% if is_new %}New{% elif resubmit %}Correct &amp; resubmit{% else %}Edit{% endif %}</div>
+  <h1>{% if is_new %}Daily generation reading{% elif resubmit %}Correct &amp; resubmit reading{% else %}Edit reading{% endif %}</h1>
+  <p>Fill in the day's figures. They make the Daily Report sent to management.{% if not can_approve %} An Approver checks it before it counts.{% endif %}</p>
+</div></div>
+
+{% if resubmit %}
+  <div class="notice error"><b>Rejected by {{ obj.reviewed_by.get_full_name|default:obj.reviewed_by.get_username }}{% if obj.reviewed_at %} on {{ obj.reviewed_at|date:"d M Y" }}{% endif %}.</b>
+    Reason: {{ obj.review_remarks }}<br>Correct it, then send it again.</div>
+{% elif obj %}
+  <div class="notice info">Approval: {{ obj.get_status_display }}. Editing here doesn't change the approval.</div>
+{% endif %}
+
+<form method="post" enctype="multipart/form-data" class="panel" data-busy novalidate style="max-width:860px">{% csrf_token %}
+  <div class="panel-body">
+    {% if form.non_field_errors %}<div class="notice error">{% for e in form.non_field_errors %}{{ e }}{% endfor %}</div>{% endif %}
+    <div class="form-grid">
+      <div class="full section-title">ABT meter</div>
+      {% include "includes/field.html" with field=form.meter %}
+      {% include "includes/field.html" with field=form.date %}
+      <div class="full" id="prev-hint-wrap" hidden><div id="prev-hint" class="hint"></div></div>
+      <div class="field{% if form.reading.errors %} has-error{% endif %}">
+        <label for="id_reading">Today's meter reading <span class="req">*</span></label>{{ form.reading }}
+        {% if form.reading.errors %}<ul class="errors">{% for e in form.reading.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+      </div>
+      <div class="field"><label>Generation (kWh)</label><div id="calc" class="calc-box">Choose the meter and enter the reading</div></div>
+      <div class="drop full">
+        <label for="id_photo">Photo of meter display{% if is_new %} <span class="req" style="color:var(--bad)">*</span>{% endif %}</label>
+        <span class="help small muted">Take a clear photo where the reading can be read.{% if form.photo.help_text %} {{ form.photo.help_text }}{% endif %}</span>
+        {% if obj and obj.photo %}<div class="thumbs small"><img src="{{ obj.photo.url }}" data-full="{{ obj.photo.url }}" alt="current photo"></div>{% endif %}
+        <input type="file" name="photo" id="id_photo" accept="image/*" capture="environment" data-compress {% if is_new %}required{% endif %}>
+        {% if form.photo.errors %}<ul class="errors" style="color:var(--bad);list-style:none;padding:0;margin:0">{% for e in form.photo.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+      </div>
+
+      <div class="full section-title">Inverter &amp; plant</div>
+      <div class="field{% if form.inverter_generation.errors %} has-error{% endif %}">
+        <label for="id_inverter_generation">{{ form.inverter_generation.label }}</label>{{ form.inverter_generation }}
+        <span class="help">{{ form.inverter_generation.help_text }}</span><span id="gap" class="units-hint"></span>
+        {% if form.inverter_generation.errors %}<ul class="errors">{% for e in form.inverter_generation.errors %}<li>{{ e }}</li>{% endfor %}</ul>{% endif %}
+      </div>
+      <div></div>
+      {% include "includes/field.html" with field=form.plant_availability %}
+      {% include "includes/field.html" with field=form.grid_availability %}
+      <div class="field full"><label>Breakdown</label>
+        <div class="radio-row">{% for choice in form.breakdown %}<label>{{ choice.tag }} {{ choice.choice_label }}</label>{% endfor %}</div></div>
+      <div class="full" id="breakdown-details">{% include "includes/field.html" with field=form.breakdown_details %}</div>
+      {% include "includes/field.html" with field=form.remarks full=True %}
+    </div>
+  </div>
+  <div class="panel-body" style="border-top:1px solid var(--line)"><div class="form-actions">
+    <a class="btn secondary" href="{% url 'reading_list' %}">Cancel</a>
+    {% if is_new %}<button class="btn secondary" type="submit" name="save_next" value="1">{% if can_approve %}Save{% else %}Submit{% endif %} &amp; enter next meter</button>{% endif %}
+    <button class="btn" type="submit">{% if resubmit %}Resubmit for approval{% elif is_new and not can_approve %}Submit for approval{% else %}Save{% endif %}</button>
+  </div></div>
+</form>
+{% endblock %}
+{% block scripts %}
+<script>
+const METERS = {{ last_json|safe }};
+const $ = (id) => document.getElementById(id);
+const meter = $("id_meter"), reading = $("id_reading"), inverter = $("id_inverter_generation"),
+      wrap = $("prev-hint-wrap"), hint = $("prev-hint"), calc = $("calc"), gap = $("gap");
+const fmt = (n) => (Math.round(n * 100) / 100).toString();
+let kwh = null;
+function update() {
+  const m = METERS[meter.value] || {};
+  const mf = parseFloat(m.mf) || 1;
+  wrap.hidden = !m.reading;
+  if (m.reading) hint.textContent = "Previous reading: " + m.reading + " on " + m.date + (mf !== 1 ? "   ·   MF (multiplying factor): " + fmt(mf) : "");
+  const v = parseFloat(reading.value);
+  calc.className = "calc-box"; kwh = null;
+  if (!meter.value || isNaN(v)) { calc.textContent = "Choose the meter and enter the reading"; }
+  else if (!m.reading) { calc.textContent = "First reading for this meter – kWh starts from the next one."; }
+  else {
+    const diff = v - parseFloat(m.reading);
+    if (diff < 0) { calc.className = "calc-box bad"; calc.textContent = "LOWER than the previous reading – please check."; }
+    else {
+      kwh = diff * mf;
+      calc.innerHTML = fmt(v) + " − " + fmt(parseFloat(m.reading)) + " = " + fmt(diff) + (mf !== 1 ? " × " + fmt(mf) : "") + "<br>= <b>" + fmt(kwh) + " kWh</b>";
+    }
+  }
+  const inv = parseFloat(inverter.value);
+  gap.textContent = ""; gap.className = "units-hint";
+  if (kwh && !isNaN(inv)) {
+    const pct = (inv - kwh) / kwh * 100;
+    gap.textContent = "Inverter vs meter: " + (pct >= 0 ? "+" : "") + pct.toFixed(2) + "%" + (Math.abs(pct) > 2 ? " – big difference, please check" : "");
+    if (Math.abs(pct) > 2) gap.className = "units-hint bad";
+  }
+}
+function toggleBreakdown() {
+  const yes = document.querySelector("input[name=breakdown][value=yes]").checked;
+  $("breakdown-details").hidden = !yes;
+}
+[meter, reading, inverter].forEach((el) => el.addEventListener("input", update));
+meter.addEventListener("change", update);
+document.querySelectorAll("input[name=breakdown]").forEach((r) => r.addEventListener("change", toggleBreakdown));
+update(); toggleBreakdown();
+</script>
+{% endblock %}

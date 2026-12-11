@@ -1,0 +1,56 @@
+{% load static assets %}<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign in · Solar Panel App</title>
+  <link rel="icon" type="image/png" href="{% static 'solar/img/ariane-logo.png' %}">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lato:wght@400;700&family=Lora:wght@400;500;600&display=swap">
+  <link rel="stylesheet" href="{% asset 'solar/css/app.css' %}">
+</head>
+<body class="auth-body">
+<div class="auth">
+  <section class="auth-side" aria-label="Ariane Fine Porcelain">
+    <svg class="auth-plate" viewBox="0 0 400 400" aria-hidden="true">
+      <circle cx="200" cy="200" r="196" /><circle cx="200" cy="200" r="168" /><circle cx="200" cy="200" r="118" />
+      <circle cx="200" cy="200" r="112" /><circle cx="200" cy="200" r="40" />
+    </svg>
+    <div class="auth-wordmark"><b>Ariane</b><span>fine porcelain</span></div>
+    <div class="auth-copy">
+      <p class="eyebrow">Solar Panel App</p>
+      <h1>Clean panels, measured power.</h1>
+      <p>Upload panel cleaning photos and record solar meter readings, so every site's cleaning and generation is in one place.</p>
+      <ol class="auth-steps">
+        <li><b>Clean</b><span>Upload before and after photos</span></li>
+        <li><b>Read</b><span>Enter the meter reading with a photo</span></li>
+        <li><b>Review</b><span>See units generated and download Excel</span></li>
+      </ol>
+    </div>
+    <p class="auth-foot">© Ariane Fine Porcelain · For registered employees only</p>
+  </section>
+  <main class="auth-main">
+    <div class="auth-card">
+      <div class="auth-logo">
+        <img src="{% static 'solar/img/ariane-logo.png' %}" alt="Ariane Fine Porcelain" width="104" height="104">
+        <span>Solar Panel App</span>
+        <small>Panel cleaning &amp; solar meter readings</small>
+      </div>
+      {% if messages %}{% for message in messages %}<div class="notice {{ message.tags }}">{{ message }}</div>{% endfor %}{% endif %}
+      <div class="auth-head"><h2>Welcome back</h2><p>Sign in with the username your Admin gave you.</p></div>
+      {% if form.errors %}<div class="notice error" role="alert">Wrong username or password, or the account is inactive.</div>{% endif %}
+      <form method="post" class="grid" novalidate>
+        {% csrf_token %}
+        <input type="hidden" name="next" value="{{ next }}">
+        {% include "includes/field.html" with field=form.username %}
+        {% include "includes/field.html" with field=form.password %}
+        <button class="btn block" type="submit">Sign in</button>
+      </form>
+      <p class="auth-note">Forgot your password? Ask your Admin to set a new one.</p>
+    </div>
+    <p class="auth-help">Trouble signing in? Contact the ERP support team.</p>
+  </main>
+</div>
+</body>
+</html>

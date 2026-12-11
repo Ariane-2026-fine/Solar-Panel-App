@@ -1,0 +1,44 @@
+{% extends "solar/base.html" %}
+{% block title %}Cleaning History{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Cleaning History</h1><p>Every panel cleaning with its before and after photos.</p></div>
+  <div class="actions">
+    <a class="btn secondary" href="{% url 'cleaning_export' %}?{{ params }}">Download Excel</a>
+    {% if can_enter %}<a class="btn" href="{% url 'cleaning_new' %}">+ Upload cleaning</a>{% endif %}
+  </div>
+</div>
+
+<section class="panel">
+  <form method="get" class="filters" data-autosubmit>
+    <div class="field"><label for="{{ form.site.id_for_label }}">Site</label>{{ form.site }}</div>
+    <div class="field"><label for="{{ form.date_from.id_for_label }}">From</label>{{ form.date_from }}</div>
+    <div class="field"><label for="{{ form.date_to.id_for_label }}">To</label>{{ form.date_to }}</div>
+    <div class="field"><label for="{{ form.status.id_for_label }}">Approval</label>{{ form.status }}</div>
+    <div class="check"><label class="checkbox">{{ form.mine }} Only my entries</label></div>
+    <div class="actions"><button class="btn secondary" type="submit">Search</button></div>
+  </form>
+  {% if page.object_list %}
+  <div class="table-wrap"><table class="data">
+    <thead><tr><th>Date</th><th>Site</th><th>Cleaned by</th><th class="num hide-sm">Panels</th><th>Photos</th><th>Approval</th><th class="hide-sm">Remarks</th><th><span class="sr">Action</span></th></tr></thead>
+    <tbody>
+    {% for c in page %}
+      <tr>
+        <td class="nowrap">{{ c.date|date:"d M Y" }}</td>
+        <td>{{ c.site.name }}</td>
+        <td>{{ c.cleaner_name|default:c.uploaded_by.get_username }}</td>
+        <td class="num hide-sm">{{ c.panels_cleaned|default:"-" }}</td>
+        <td><div class="thumbs small">{% for p in c.photos.all|slice:":4" %}<img src="{{ p.image.url }}" data-full="{{ p.image.url }}" alt="" loading="lazy">{% endfor %}</div>
+          <span class="muted small">{{ c.photos.all|length }} photo{{ c.photos.all|length|pluralize }}</span></td>
+        <td style="max-width:220px">{% include "includes/status.html" with obj=c detail=True %}</td>
+        <td class="small hide-sm">{{ c.remarks|truncatechars:60|default:"-" }}</td>
+        <td class="nowrap"><div class="actions">
+          {% if c.is_rejected and c.uploaded_by_id == user.pk %}<a class="btn small" href="{% url 'cleaning_resubmit' c.pk %}">Correct &amp; resubmit</a>{% endif %}
+          <a class="btn secondary small" href="{% url 'cleaning_detail' c.pk %}">{% if c.is_pending and can_approve %}Review{% else %}Open{% endif %}</a></div></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% include "includes/pagination.html" %}
+  {% else %}<div class="empty"><b>No cleaning records found</b>Change the search, or upload a cleaning.</div>{% endif %}
+</section>
+{% endblock %}

@@ -1,0 +1,45 @@
+{% load static assets %}<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}Dashboard{% endblock %} · Solar Panel App</title>
+  <link rel="icon" type="image/png" href="{% static 'solar/img/ariane-logo.png' %}">
+  <link rel="stylesheet" href="{% asset 'solar/css/app.css' %}">
+</head>
+<body>
+<div class="shell">
+  <aside class="sidebar">
+    <div class="brand"><b>Solar Panel App</b><span>Panel cleaning &amp; solar meter readings</span></div>
+    <nav class="nav" aria-label="Main">
+      {% for item in nav_items %}
+        <a href="{{ item.url }}" class="{% if item.active %}active{% endif %}" {% if item.active %}aria-current="page"{% endif %}>
+          {% include "includes/icon.html" with name=item.icon %}{{ item.label }}{% if item.count %}<span class="nav-count">{{ item.count }}</span>{% endif %}</a>
+      {% endfor %}
+    </nav>
+    <div class="side-user">
+      <div><b>{{ user.get_full_name|default:user.get_username }}</b><span class="role">{{ role_label }}</span></div>
+      <div class="links">
+        <a href="{% url 'change_password' %}">Change password</a>
+        <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button type="submit">Sign out</button></form>
+      </div>
+    </div>
+  </aside>
+  <main class="main" id="main">
+    {% if messages %}
+      {% for message in messages %}<div class="notice {{ message.tags }}" role="status">{{ message }}</div>{% endfor %}
+    {% endif %}
+    {% block content %}{% endblock %}
+  </main>
+</div>
+<dialog id="confirm-dialog">
+  <form method="dialog">
+    <div class="d-body"><h2 data-title>Please confirm</h2><p data-text></p></div>
+    <div class="d-actions"><button class="btn secondary" value="cancel">Cancel</button><button class="btn" value="ok" data-ok>Confirm</button></div>
+  </form>
+</dialog>
+<div class="lightbox"><img alt=""></div>
+<script src="{% asset 'solar/js/app.js' %}"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

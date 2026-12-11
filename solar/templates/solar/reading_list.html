@@ -1,0 +1,59 @@
+{% extends "solar/base.html" %}
+{% block title %}Meter Readings{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Solar Meter Readings</h1><p>kWh = (this reading − previous reading) × MF of the meter. Rejected readings are left out.</p></div>
+  <div class="actions">
+    <a class="btn secondary" href="{% url 'reading_export' %}?{{ params }}">Download Excel</a>
+    {% if can_enter %}<a class="btn" href="{% url 'reading_new' %}">+ Enter reading</a>{% endif %}
+  </div>
+</div>
+
+<div class="cards">
+  <div class="card"><div class="label">Readings shown</div><div class="value">{{ page.paginator.count }}</div></div>
+  <div class="card c-info"><div class="label">Meter generation</div><div class="value">{{ total|floatformat:"-2" }}</div><div class="sub">kWh, approved readings only</div></div>
+  {% if waiting %}<a class="card c-pending" href="{% if can_approve %}{% url 'approvals' %}{% else %}?status=pending{% endif %}"><div class="label">Waiting for approval</div><div class="value">{{ waiting }}</div><div class="sub">not counted yet</div></a>{% endif %}
+</div>
+
+<section class="panel">
+  <form method="get" class="filters" data-autosubmit>
+    <div class="field"><label for="{{ form.site.id_for_label }}">Site</label>{{ form.site }}</div>
+    <div class="field"><label for="{{ form.date_from.id_for_label }}">From</label>{{ form.date_from }}</div>
+    <div class="field"><label for="{{ form.date_to.id_for_label }}">To</label>{{ form.date_to }}</div>
+    <div class="field"><label for="{{ form.status.id_for_label }}">Approval</label>{{ form.status }}</div>
+    <div class="check"><label class="checkbox">{{ form.mine }} Only my entries</label></div>
+    <div class="actions"><button class="btn secondary" type="submit">Search</button></div>
+  </form>
+  {% if page.object_list %}
+  <div class="table-wrap"><table class="data">
+    <thead><tr><th>Date</th><th>Site / Meter</th><th class="num">Reading</th><th class="num hide-sm">Previous</th><th class="num">kWh</th><th class="num hide-sm">Inverter kWh</th><th>Photo</th><th>Approval</th><th class="hide-sm">Entered by</th><th><span class="sr">Action</span></th></tr></thead>
+    <tbody>
+    {% for r in page %}
+      <tr>
+        <td class="nowrap">{{ r.date|date:"d M Y" }}</td>
+        <td>{{ r.meter.site.name }}<div class="muted small">{{ r.meter.name }}{% if r.remarks %} · {{ r.remarks|truncatechars:60 }}{% endif %}</div>
+          {% if r.breakdown %}<span class="badge badge-rejected" title="{{ r.breakdown_details }}">Breakdown</span>{% endif %}
+          {% if r.plant_availability < 100 or r.grid_availability < 100 %}<div class="small st-warn">Plant {{ r.plant_availability|floatformat:"-2" }}% · Grid {{ r.grid_availability|floatformat:"-2" }}%</div>{% endif %}</td>
+        <td class="num">{{ r.reading }}</td>
+        <td class="num hide-sm">{% if r.prev %}{{ r.prev.reading }}<div class="muted small">{{ r.prev.date|date:"d M" }}</div>{% else %}–{% endif %}</td>
+        <td class="num">{% if r.is_rejected %}<span class="muted small">–</span>{% elif r.units is None %}<span class="muted small">first</span>{% else %}<b>{{ r.units|floatformat:"-2" }}</b>{% if r.multiplying_factor != 1 %}<div class="muted small">{{ r.diff|floatformat:"-2" }} × {{ r.multiplying_factor|floatformat:"-4" }}</div>{% endif %}{% if r.days > 1 %}<div class="muted small">{{ r.days }} days</div>{% endif %}{% endif %}</td>
+        <td class="num hide-sm">{{ r.inverter_generation|floatformat:"-2"|default:"–" }}</td>
+        <td>{% if r.photo %}<div class="thumbs small"><img src="{{ r.photo.url }}" data-full="{{ r.photo.url }}" alt="meter photo" loading="lazy"></div>{% endif %}</td>
+        <td style="max-width:220px">{% include "includes/status.html" with obj=r detail=True %}</td>
+        <td class="small hide-sm">{{ r.entered_by.get_username|default:"-" }}</td>
+        <td class="nowrap"><div class="actions">
+          {% if r.is_rejected and r.entered_by_id == user.pk %}<a class="btn small" href="{% url 'reading_resubmit' r.pk %}">Correct &amp; resubmit</a>{% endif %}
+          <a class="btn secondary small" href="{% url 'daily_report' %}?date={{ r.date|date:'Y-m-d' }}">Report</a>
+          {% if r.is_pending and can_approve %}<a class="btn ok small" href="{% url 'approvals' %}">Review</a>{% endif %}
+          {% if is_admin %}
+          <a class="btn secondary small" href="{% url 'reading_edit' r.pk %}">Edit</a>
+          <form method="post" action="{% url 'reading_delete' r.pk %}" data-confirm="Delete the reading {{ r.reading }} for {{ r.meter }} on {{ r.date|date:'d M Y' }}? This can't be undone." data-confirm-title="Delete reading?" data-confirm-ok="Delete" data-confirm-danger="1">{% csrf_token %}<button class="btn danger small" type="submit">Delete</button></form>
+          {% endif %}
+        </div></td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+  {% include "includes/pagination.html" %}
+  {% else %}<div class="empty"><b>No readings found</b>Change the search, or enter a reading.</div>{% endif %}
+</section>
+{% endblock %}

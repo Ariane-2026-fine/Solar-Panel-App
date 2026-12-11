@@ -1,0 +1,101 @@
+{% extends "solar/base.html" %}
+{% block content %}
+<div class="page-head"><div><h1>Dashboard</h1><p>{{ today|date:"l, d M Y" }}</p></div></div>
+
+{% if can_approve and approvals_waiting %}
+  <div class="notice warning"><b>{{ approvals_waiting }} entr{{ approvals_waiting|pluralize:"y,ies" }} waiting for your approval.</b>
+    <a class="btn small" href="{% url 'approvals' %}" style="margin-left:8px">Open Approvals</a></div>
+{% endif %}
+{% if my_rejected %}
+  <div class="notice error"><b>{{ my_rejected }} of your entr{{ my_rejected|pluralize:"y was,ies were" }} rejected.</b>
+    See the reason, correct it and resubmit:
+    <a href="{% url 'reading_list' %}?status=rejected&amp;mine=on">readings</a> ·
+    <a href="{% url 'cleaning_list' %}?status=rejected&amp;mine=on">cleaning</a></div>
+{% endif %}
+{% if my_pending and not can_approve %}
+  <div class="notice info">{{ my_pending }} of your entr{{ my_pending|pluralize:"y is,ies are" }} waiting for approval.</div>
+{% endif %}
+
+{% if can_enter %}
+<div class="quick">
+  <a class="btn" href="{% url 'cleaning_new' %}">{% include "includes/icon.html" with name="camera" %} Upload Cleaning Photos</a>
+  <a class="btn" href="{% url 'reading_new' %}">{% include "includes/icon.html" with name="bolt" %} Enter Meter Reading</a>
+</div>
+{% endif %}
+
+<div class="cards">
+  <a class="card {% if readings_done < readings_total %}c-pending{% else %}c-approved{% endif %}" href="{% url 'reading_list' %}">
+    <div class="label">Meter readings today</div><div class="value">{{ readings_done }} / {{ readings_total }}</div><div class="sub">meters read</div></a>
+  <a class="card c-info" href="{% url 'reading_list' %}">
+    <div class="label">Units – last 7 days</div><div class="value">{{ units_7|floatformat:0 }}</div><div class="sub">kWh, approved, all sites</div></a>
+  <a class="card c-approved" href="{% url 'cleaning_list' %}">
+    <div class="label">Cleaned this week</div><div class="value">{{ cleaned_7 }}</div><div class="sub">of {{ rows|length }} site{{ rows|length|pluralize }}</div></a>
+  <a class="card {% if overdue %}c-rejected{% endif %}" href="{% url 'cleaning_list' %}">
+    <div class="label">Cleaning overdue</div><div class="value">{{ overdue }}</div><div class="sub">not cleaned for 15+ days</div></a>
+</div>
+
+{% if not rows %}
+  <section class="panel"><div class="empty"><b>No sites set up yet</b>{% if is_admin %}Add your sites and meters in <a href="{% url 'admin:solar_site_add' %}">Sites &amp; Meters</a>.{% else %}Ask your Admin to add the sites.{% endif %}</div></section>
+{% else %}
+<section class="panel">
+  <div class="panel-head"><h2>Today's status</h2></div>
+  <div class="table-wrap"><table class="data">
+    <thead><tr><th>Site</th><th>Meter readings today</th><th>Last cleaned</th><th class="num hide-sm">Panels</th><th class="num hide-sm">kWp</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr>
+        <td><b>{{ r.site.name }}</b>{% if r.site.location %}<div class="muted small">{{ r.site.location }}</div>{% endif %}</td>
+        <td>
+          {% if r.meters_total == 0 %}<span class="muted small">no meters</span>
+          {% elif r.meters_read == r.meters_total %}<span class="badge badge-approved">{{ r.meters_read }} / {{ r.meters_total }} done</span>
+          {% else %}<span class="badge badge-pending">{{ r.meters_read }} / {{ r.meters_total }} done</span>
+            {% if can_enter %}<a class="btn secondary small" href="{% url 'reading_new' %}">Enter</a>{% endif %}{% endif %}
+        </td>
+        <td>
+          {% if r.last_clean %}
+            <a href="{% url 'cleaning_detail' r.last_clean.pk %}">{{ r.last_clean.date|date:"d M Y" }}</a>
+            {% if r.days_since_clean == 0 %}<span class="badge badge-approved">today</span>
+            {% elif r.days_since_clean <= 7 %}<span class="badge badge-approved">{{ r.days_since_clean }} day{{ r.days_since_clean|pluralize }} ago</span>
+            {% elif r.days_since_clean <= 15 %}<span class="badge badge-pending">{{ r.days_since_clean }} days ago</span>
+            {% else %}<span class="badge badge-rejected">{{ r.days_since_clean }} days ago</span>{% endif %}
+          {% else %}<span class="badge badge-rejected">never</span>{% endif %}
+        </td>
+        <td class="num hide-sm">{{ r.site.panel_count|default:"-" }}</td>
+        <td class="num hide-sm">{{ r.site.capacity_kw|default:"-" }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+
+<section class="panel">
+  <div class="panel-head"><div><h2>Units generated – last 7 days</h2><p>Approved readings only: each day's reading minus the previous reading of the same meter.</p></div></div>
+  <div class="table-wrap"><table class="data">
+    <thead><tr><th>Site</th>{% for d in days %}<th class="num">{{ d|date:"d M" }}</th>{% endfor %}<th class="num">Total</th></tr></thead>
+    <tbody>
+    {% for r in rows %}
+      <tr><td>{{ r.site.name }}</td>
+        {% for g in r.gen %}<td class="num">{% if g is None %}<span class="muted">–</span>{% else %}{{ g|floatformat:2 }}{% endif %}</td>{% endfor %}
+        <td class="num"><b>{{ r.gen_total|floatformat:2 }}</b></td></tr>
+    {% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endif %}
+
+<section class="panel">
+  <div class="panel-head"><h2>Latest cleaning uploads</h2><a class="btn secondary small" href="{% url 'cleaning_list' %}">See all</a></div>
+  {% if recent %}
+  <div class="table-wrap"><table class="data"><tbody>
+  {% for c in recent %}
+    <tr>
+      <td class="nowrap">{{ c.date|date:"d M Y" }}</td>
+      <td><a href="{% url 'cleaning_detail' c.pk %}"><b>{{ c.site.name }}</b></a><div class="muted small">by {{ c.cleaner_name|default:c.uploaded_by.get_username }}</div></td>
+      <td>{% include "includes/status.html" with obj=c %}</td>
+      <td><div class="thumbs small">{% for p in c.photos.all %}<img src="{{ p.image.url }}" data-full="{{ p.image.url }}" alt="{{ p.get_kind_display }}" title="{{ p.get_kind_display }}" loading="lazy">{% endfor %}</div></td>
+    </tr>
+  {% endfor %}
+  </tbody></table></div>
+  {% else %}<div class="empty"><b>No cleaning uploaded yet</b>Uploads will appear here.</div>{% endif %}
+</section>
+{% endblock %}

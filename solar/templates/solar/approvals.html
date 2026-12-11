@@ -1,0 +1,90 @@
+{% extends "solar/base.html" %}
+{% block title %}Approvals{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Approvals</h1>
+  <p>Check each meter reading and cleaning against its photos, then approve it or reject it with a reason. Only approved entries count in units generated and "last cleaned".</p></div></div>
+
+<section class="panel">
+  <nav class="tabs">
+    <a href="?tab=readings" class="{% if tab == 'readings' %}on{% endif %}">Meter readings <span class="n">{{ readings|length }}</span></a>
+    <a href="?tab=cleaning" class="{% if tab == 'cleaning' %}on{% endif %}">Cleaning photos <span class="n">{{ cleanings|length }}</span></a>
+  </nav>
+
+  {% if tab == "readings" %}
+    {% if readings %}
+    <form method="post" action="{% url 'review_bulk' 'reading' %}" id="bulk-form"
+          data-confirm="Approve all ticked readings?" data-confirm-title="Approve readings" data-confirm-ok="Approve">
+      {% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
+      <div class="bulkbar">
+        <label class="checkbox"><input type="checkbox" id="tick-all"> Tick all</label>
+        <button class="btn ok small" type="submit">Approve ticked</button>
+        <span class="small muted">Check the photo before approving. Click a photo to see it large.</span>
+      </div>
+    </form>
+    <div class="table-wrap"><table class="data">
+      <thead><tr><th></th><th>Date</th><th>Site / Meter</th><th class="num">Reading</th><th class="num">Previous</th><th class="num">kWh</th><th class="num">Inverter kWh</th><th>Photo</th><th>Entered by</th><th>Decision</th></tr></thead>
+      <tbody>
+      {% for r in readings %}
+        <tr>
+          <td><input type="checkbox" name="ids" value="{{ r.pk }}" form="bulk-form" aria-label="Tick reading"></td>
+          <td class="nowrap">{{ r.date|date:"d M Y" }}</td>
+          <td>{{ r.meter.site.name }}<div class="muted small">{{ r.meter.name }}</div>
+            <div class="small">Plant {{ r.plant_availability|floatformat:"-2" }}% · Grid {{ r.grid_availability|floatformat:"-2" }}%</div>
+            {% if r.breakdown %}<div class="small st-bad">Breakdown: {{ r.breakdown_details }}</div>{% endif %}
+            {% if r.remarks %}<div class="muted small">{{ r.remarks }}</div>{% endif %}</td>
+          <td class="num"><b>{{ r.reading }}</b></td>
+          <td class="num">{% if r.prev %}{{ r.prev.reading }}<div class="muted small">{{ r.prev.date|date:"d M" }}{% if not r.prev.is_approved %} · not approved yet{% endif %}</div>{% else %}–{% endif %}</td>
+          <td class="num">{% if r.units is None %}<span class="muted small">first</span>{% else %}<b>{{ r.units|floatformat:"-2" }}</b>{% if r.multiplying_factor != 1 %}<div class="muted small">{{ r.diff|floatformat:"-2" }} × {{ r.multiplying_factor|floatformat:"-4" }}</div>{% endif %}{% if r.days > 1 %}<div class="muted small">{{ r.days }} days</div>{% endif %}{% endif %}</td>
+          <td class="num">{{ r.inverter_generation|floatformat:"-2"|default:"–" }}{% if r.gap is not None %}<div class="small {% if r.gap < -2 or r.gap > 2 %}st-bad{% else %}muted{% endif %}">{{ r.gap|floatformat:2 }}%</div>{% endif %}</td>
+          <td>{% if r.photo %}<div class="thumbs"><img src="{{ r.photo.url }}" data-full="{{ r.photo.url }}" alt="meter photo" loading="lazy" style="width:96px;height:72px"></div>{% endif %}</td>
+          <td class="small">{{ r.entered_by.get_full_name|default:r.entered_by.get_username }}<div class="muted">{{ r.created_at|date:"d M H:i" }}</div></td>
+          <td style="min-width:260px">
+            <form method="post" action="{% url 'review' 'reading' r.pk 'approve' %}" style="margin-bottom:6px">{% csrf_token %}
+              <input type="hidden" name="next" value="{{ request.get_full_path }}">
+              <button class="btn ok small" type="submit">Approve</button></form>
+            <form method="post" action="{% url 'review' 'reading' r.pk 'reject' %}" class="reject-form">{% csrf_token %}
+              <input type="hidden" name="next" value="{{ request.get_full_path }}">
+              <input type="text" name="remarks" placeholder="Reason for rejecting" required maxlength="250">
+              <button class="btn danger small" type="submit">Reject</button></form>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table></div>
+    {% else %}<div class="empty"><b>No readings waiting</b>All meter readings have been checked.</div>{% endif %}
+
+  {% else %}
+    <div class="panel-body">
+    {% for c in cleanings %}
+      <div class="approval-card">
+        <div class="approval-head">
+          <div><b>{{ c.site.name }}</b> – cleaned {{ c.date|date:"d M Y" }}
+            <div class="muted small">Uploaded by {{ c.uploaded_by.get_full_name|default:c.uploaded_by.get_username }} on {{ c.created_at|date:"d M Y H:i" }}{% if c.cleaner_name %} · cleaned by {{ c.cleaner_name }}{% endif %}{% if c.panels_cleaned %} · {{ c.panels_cleaned }} panels{% endif %}</div>
+            {% if c.remarks %}<div class="small">{{ c.remarks }}</div>{% endif %}</div>
+          <a class="btn secondary small" href="{% url 'cleaning_detail' c.pk %}">Open</a>
+        </div>
+        <div class="thumbs">{% for p in c.photos.all %}<div class="tag-{{ p.kind }}"><img src="{{ p.image.url }}" data-full="{{ p.image.url }}" alt="{{ p.get_kind_display }}" loading="lazy">{{ p.get_kind_display }}</div>{% endfor %}</div>
+        <div class="approval-actions">
+          <form method="post" action="{% url 'review' 'cleaning' c.pk 'approve' %}">{% csrf_token %}
+            <input type="hidden" name="next" value="{{ request.get_full_path }}">
+            <button class="btn ok small" type="submit">Approve</button></form>
+          <form method="post" action="{% url 'review' 'cleaning' c.pk 'reject' %}" class="reject-form" style="flex:1">{% csrf_token %}
+            <input type="hidden" name="next" value="{{ request.get_full_path }}">
+            <input type="text" name="remarks" placeholder="Reason for rejecting (e.g. after photos missing)" required maxlength="250">
+            <button class="btn danger small" type="submit">Reject</button></form>
+        </div>
+      </div>
+    {% empty %}
+      <div class="empty"><b>No cleaning waiting</b>All cleaning uploads have been checked.</div>
+    {% endfor %}
+    </div>
+  {% endif %}
+</section>
+{% endblock %}
+{% block scripts %}
+<script>
+document.getElementById("tick-all")?.addEventListener("change", function () {
+  document.querySelectorAll('input[name=ids]').forEach((c) => { c.checked = this.checked; });
+});
+</script>
+{% endblock %}

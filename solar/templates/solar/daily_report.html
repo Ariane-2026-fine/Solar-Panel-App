@@ -1,0 +1,77 @@
+{% extends "solar/base.html" %}
+{% block title %}Daily Report {{ day|date:"d-m-Y" }}{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Daily Generation Report</h1>
+  <p>The day's generation report for management, in the same format as the WhatsApp message. Copy it, or send it straight to WhatsApp.</p></div>
+  {% if sites|length > 1 %}<div class="actions"><button class="btn" type="button" data-copy="#all-text">Copy all sites</button>
+    <a class="btn ok" target="_blank" rel="noopener" data-wa="#all-text">Send all to WhatsApp</a></div>{% endif %}
+</div>
+
+<section class="panel">
+  <form method="get" class="filters" data-autosubmit>
+    <div class="field" style="flex:0 0 auto"><label>&nbsp;</label><a class="btn secondary" href="?date={{ prev_day|date:'Y-m-d' }}{% if approved_only %}&amp;approved=on{% endif %}">&laquo; Previous day</a></div>
+    <div class="field"><label for="r-date">Date</label><input type="date" id="r-date" name="date" value="{{ day|date:'Y-m-d' }}"></div>
+    {% if not is_today %}<div class="field" style="flex:0 0 auto"><label>&nbsp;</label><a class="btn secondary" href="?date={{ next_day|date:'Y-m-d' }}{% if approved_only %}&amp;approved=on{% endif %}">Next day &raquo;</a></div>{% endif %}
+    <div class="check"><label class="checkbox"><input type="checkbox" name="approved" {% if approved_only %}checked{% endif %}> Approved readings only</label></div>
+  </form>
+  {% if missing %}
+    <div class="panel-body" style="padding-bottom:0"><div class="notice warning" style="margin:0"><b>No reading yet for {{ day|date:"d M Y" }}:</b>
+      {% for m in missing %}{{ m.site.name }} – {{ m.name }}{% if not forloop.last %}, {% endif %}{% endfor %}
+      {% if can_enter %}<a class="btn small" style="margin-left:6px" href="{% url 'reading_new' %}?date={{ day|date:'Y-m-d' }}">Enter reading</a>{% endif %}</div></div>
+  {% endif %}
+  {% if not sites %}<div class="empty"><b>No report for {{ day|date:"d M Y" }}</b>{% if approved_only %}No approved readings for this day yet.{% else %}No meter reading has been entered for this day.{% endif %}</div>{% endif %}
+</section>
+
+{% for s in sites %}
+<section class="panel">
+  <div class="panel-head">
+    <div><h2>{{ s.site.name }} – {{ day|date:"d M Y" }}</h2>
+      <p>{% if s.all_approved %}<span class="badge badge-approved">Approved</span>{% else %}<span class="badge badge-pending">Not approved yet</span> Send to management after approval.{% endif %}</p></div>
+    <div class="actions">
+      <button class="btn secondary small" type="button" data-copy="#text-{{ forloop.counter }}">Copy</button>
+      <a class="btn ok small" target="_blank" rel="noopener" data-wa="#text-{{ forloop.counter }}">Send to WhatsApp</a>
+    </div>
+  </div>
+  <div class="panel-body report-grid">
+    <div>
+      {% for r in s.readings %}
+      <div class="value-strip report-figures">
+        <div><span>{{ r.meter.name }} reading</span><b>{{ r.reading|floatformat:"-2" }}</b></div>
+        <div><span>Previous</span><b>{% if r.prev %}{{ r.prev.reading|floatformat:"-2" }}{% else %}–{% endif %}</b></div>
+        <div><span>Difference × MF</span><b>{% if r.prev %}{{ r.diff|floatformat:"-2" }} × {{ r.multiplying_factor|floatformat:"-4" }}{% else %}–{% endif %}</b></div>
+        <div><span>Meter generation</span><b>{% if r.units is not None %}{{ r.units|floatformat:"-2" }} kWh{% else %}–{% endif %}</b></div>
+        <div><span>Inverter generation</span><b>{% if r.inverter_generation is not None %}{{ r.inverter_generation|floatformat:"-2" }} kWh{% else %}–{% endif %}</b>
+          {% if r.gap is not None %}<small class="{% if r.gap < -2 or r.gap > 2 %}st-bad{% else %}muted{% endif %}">{{ r.gap|floatformat:2 }}% vs meter</small>{% endif %}</div>
+        <div><span>Plant / Grid availability</span><b>{{ r.plant_availability|floatformat:"-2" }}% / {{ r.grid_availability|floatformat:"-2" }}%</b></div>
+        <div><span>Breakdown</span><b class="{% if r.breakdown %}st-bad{% else %}st-ok{% endif %}">{% if r.breakdown %}Yes{% else %}No{% endif %}</b>{% if r.breakdown %}<small>{{ r.breakdown_details }}</small>{% endif %}</div>
+        <div><span>Meter photo</span>{% if r.photo %}<div class="thumbs small"><img src="{{ r.photo.url }}" data-full="{{ r.photo.url }}" alt="meter photo"></div>{% endif %}</div>
+      </div>
+      {% endfor %}
+    </div>
+    <div>
+      <label class="small muted" for="text-{{ forloop.counter }}">Message (you can edit before copying)</label>
+      <textarea id="text-{{ forloop.counter }}" class="report-text" rows="16">{{ s.text }}</textarea>
+    </div>
+  </div>
+</section>
+{% endfor %}
+<textarea id="all-text" hidden>{{ all_text }}</textarea>
+{% endblock %}
+{% block scripts %}
+<script>
+document.querySelectorAll("[data-copy]").forEach((btn) => {
+  btn.addEventListener("click", async () => {
+    const text = document.querySelector(btn.dataset.copy).value;
+    try { await navigator.clipboard.writeText(text); }
+    catch (e) { const t = document.querySelector(btn.dataset.copy); t.hidden = false; t.select(); document.execCommand("copy"); if (t.id === "all-text") t.hidden = true; }
+    const old = btn.textContent; btn.textContent = "Copied ✓"; setTimeout(() => { btn.textContent = old; }, 1500);
+  });
+});
+// "Send to WhatsApp" opens WhatsApp with the message filled in; you pick the management group there.
+document.querySelectorAll("[data-wa]").forEach((a) => {
+  const set = () => { a.href = "https://wa.me/?text=" + encodeURIComponent(document.querySelector(a.dataset.wa).value); };
+  set();
+  a.addEventListener("click", set);
+});
+</script>
+{% endblock %}

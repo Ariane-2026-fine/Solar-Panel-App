@@ -1,0 +1,58 @@
+{% extends "solar/base.html" %}
+{% block title %}{% if adding %}Add user{% else %}{{ subject.username }}{% endif %}{% endblock %}
+{% block content %}
+<div class="page-head"><div>
+  <div class="crumb"><a href="{% url 'user_list' %}">Users</a> / {% if adding %}Add{% else %}Edit{% endif %}</div>
+  <h1>{% if adding %}Add a user{% else %}{{ subject.get_full_name|default:subject.username }}{% endif %}</h1>
+  {% if not adding %}<p>{{ subject_role }} · joined {{ subject.date_joined|date:"d M Y" }}{% if subject.last_login %} · last sign-in {{ subject.last_login|date:"d M Y H:i" }}{% endif %}</p>{% endif %}
+</div></div>
+
+<div class="two-col">
+  <div>
+    <form method="post" class="panel" novalidate>
+      {% csrf_token %}
+      <div class="panel-body">
+        {% if form.non_field_errors %}<div class="notice error">{{ form.non_field_errors }}</div>{% endif %}
+        <div class="form-grid">
+          {% include "includes/field.html" with field=form.first_name %}
+          {% include "includes/field.html" with field=form.username %}
+          {% include "includes/field.html" with field=form.email %}
+          {% include "includes/field.html" with field=form.employee_id %}
+          {% include "includes/field.html" with field=form.role full=True %}
+          {% include "includes/field.html" with field=form.is_active full=True %}
+          {% if adding %}<div class="field full"><label>Password</label>
+            <div class="radio-row">
+              <label><input type="radio" name="password_method" value="set" checked> I'll set it now</label>
+              <label><input type="radio" name="password_method" value="later"> Later</label>
+            </div></div>{% endif %}
+        </div>
+      </div>
+      <div class="panel-body" style="border-top:1px solid var(--line)"><div class="form-actions">
+        <a class="btn secondary" href="{% url 'user_list' %}">Back</a>
+        <button class="btn" type="submit">{% if adding %}Add user{% else %}Save changes{% endif %}</button>
+      </div></div>
+    </form>
+  </div>
+
+  {% if not adding %}
+  <aside>
+    <section class="panel">
+      <div class="panel-head"><h2>Password</h2></div>
+      <div class="panel-body">
+        <p class="small" style="margin-top:0">{% if not subject.has_usable_password %}This user hasn't got a password yet, so they can't sign in.{% elif must_change %}Password set by an Admin. They'll choose their own at next sign-in.{% else %}This user has a password.{% endif %} Passwords are stored only as secure hashes; nobody can read them.</p>
+        <a class="btn block" href="{% url 'user_set_password' subject.pk %}">{% if subject.has_usable_password %}Change password{% else %}Set password{% endif %}</a>
+      </div>
+    </section>
+    <section class="panel">
+      <div class="panel-head"><h2>What each role can do</h2></div>
+      <div class="panel-body small">
+        <p style="margin-top:0"><b>Operator</b> – uploads cleaning photos and enters meter readings. An Approver or Admin must approve them.</p>
+        <p><b>Approver</b> – approves or rejects readings and cleaning photos. Can also enter them (no approval needed).</p>
+        <p><b>Viewer</b> – can look at everything and download Excel, but can't enter anything.</p>
+        <p style="margin-bottom:0"><b>Admin</b> – everything, plus users, sites and meters, and correcting or deleting records.</p>
+      </div>
+    </section>
+  </aside>
+  {% endif %}
+</div>
+{% endblock %}

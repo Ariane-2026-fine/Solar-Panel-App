@@ -1,0 +1,71 @@
+{% extends "solar/base.html" %}
+{% block title %}Photos & Readings{% endblock %}
+{% block content %}
+<div class="page-head"><div><h1>Photos &amp; Readings</h1>
+  <p>Each day in one place: the meter reading with its photo, and the panel cleaning photos. Click any photo to see it large.</p></div>
+  {% if can_enter %}<div class="actions"><a class="btn secondary" href="{% url 'cleaning_new' %}">+ Upload cleaning</a>
+    <a class="btn" href="{% url 'reading_new' %}">+ Enter reading</a></div>{% endif %}
+</div>
+
+<section class="panel">
+  <form method="get" class="filters" data-autosubmit>
+    <div class="field"><label for="{{ form.site.id_for_label }}">Site</label>{{ form.site }}</div>
+    <div class="field"><label for="{{ form.date_from.id_for_label }}">From</label>{{ form.date_from }}</div>
+    <div class="field"><label for="{{ form.date_to.id_for_label }}">To</label>{{ form.date_to }}</div>
+    <div class="field"><label for="{{ form.status.id_for_label }}">Approval</label>{{ form.status }}</div>
+    <div class="check"><label class="checkbox">{{ form.mine }} Only my entries</label></div>
+    <div class="actions"><button class="btn secondary" type="submit">Search</button></div>
+  </form>
+  {% if not page.object_list %}<div class="empty"><b>Nothing found</b>No readings or cleaning for these dates. Change the dates above.</div>{% endif %}
+</section>
+
+{% for day in page %}
+<section class="panel log-day">
+  <div class="panel-head">
+    <div><h2>{{ day.date|date:"D, d M Y" }} – {{ day.site.name }}</h2></div>
+    <div class="actions"><a class="btn secondary small" href="{% url 'daily_report' %}?date={{ day.date|date:'Y-m-d' }}">Daily Report</a></div>
+  </div>
+  <div class="panel-body log-grid">
+    <div>
+      <div class="section-title">Meter reading</div>
+      {% for r in day.readings %}
+      <div class="log-item">
+        <div class="log-photo">{% if r.photo %}<img src="{{ r.photo.url }}" data-full="{{ r.photo.url }}" alt="Photo of {{ r.meter.name }}" loading="lazy">{% endif %}</div>
+        <div class="log-facts">
+          <div class="log-title"><b>{{ r.meter.name }}</b> {% include "includes/status.html" with obj=r %}</div>
+          <dl>
+            <dt>Reading</dt><dd class="mono">{{ r.reading|floatformat:"-2" }}</dd>
+            <dt>Generation</dt><dd class="mono">{% if r.is_rejected %}–{% elif r.prev %}{{ r.reading|floatformat:"-2" }} − {{ r.prev.reading|floatformat:"-2" }} = {{ r.diff|floatformat:"-2" }}{% if r.multiplying_factor != 1 %} × {{ r.multiplying_factor|floatformat:"-4" }}{% endif %} = <b>{{ r.units|floatformat:"-2" }} kWh</b>{% else %}first reading{% endif %}</dd>
+            <dt>Inverter</dt><dd class="mono">{% if r.inverter_generation is not None %}{{ r.inverter_generation|floatformat:"-2" }} kWh{% if r.gap is not None %} <span class="small {% if r.gap < -2 or r.gap > 2 %}st-bad{% else %}muted{% endif %}">({{ r.gap|floatformat:2 }}%)</span>{% endif %}{% else %}–{% endif %}</dd>
+            <dt>Availability</dt><dd>Plant {{ r.plant_availability|floatformat:"-2" }}% · Grid {{ r.grid_availability|floatformat:"-2" }}%</dd>
+            <dt>Breakdown</dt><dd>{% if r.breakdown %}<span class="st-bad">Yes – {{ r.breakdown_details }}</span>{% else %}<span class="st-ok">No</span>{% endif %}</dd>
+            {% if r.remarks %}<dt>Remarks</dt><dd class="pre">{{ r.remarks }}</dd>{% endif %}
+            <dt>Entered by</dt><dd>{{ r.entered_by.get_full_name|default:r.entered_by.get_username|default:"-" }}</dd>
+          </dl>
+          {% if r.is_rejected and r.entered_by_id == user.pk %}<a class="btn small" href="{% url 'reading_resubmit' r.pk %}">Correct &amp; resubmit</a>{% endif %}
+        </div>
+      </div>
+      {% empty %}<p class="muted small">No meter reading for this day.</p>
+      {% endfor %}
+    </div>
+    <div>
+      <div class="section-title">Panel cleaning</div>
+      {% for c in day.cleanings %}
+      <div class="log-clean">
+        <div class="log-title"><b>{{ c.cleaner_name|default:c.uploaded_by.get_username }}</b>{% if c.panels_cleaned %} · {{ c.panels_cleaned }} panels{% endif %}
+          {% include "includes/status.html" with obj=c %}
+          <a class="small" href="{% url 'cleaning_detail' c.pk %}">Open</a></div>
+        {% if c.before %}<div class="small muted">Before cleaning</div>
+          <div class="thumbs">{% for p in c.before %}<img src="{{ p.image.url }}" data-full="{{ p.image.url }}" alt="before" loading="lazy">{% endfor %}</div>{% endif %}
+        {% if c.after %}<div class="small muted" style="margin-top:6px">After cleaning</div>
+          <div class="thumbs">{% for p in c.after %}<img src="{{ p.image.url }}" data-full="{{ p.image.url }}" alt="after" loading="lazy">{% endfor %}</div>{% endif %}
+        {% if c.remarks %}<p class="small pre" style="margin:6px 0 0">{{ c.remarks }}</p>{% endif %}
+      </div>
+      {% empty %}<p class="muted small">No cleaning uploaded for this day.</p>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+{% endfor %}
+{% include "includes/pagination.html" %}
+{% endblock %}

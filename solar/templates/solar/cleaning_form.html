@@ -1,0 +1,54 @@
+{% extends "solar/base.html" %}
+{% block title %}{% if rec %}Correct & resubmit cleaning{% else %}Upload Cleaning{% endif %}{% endblock %}
+{% block content %}
+<div class="page-head"><div>
+  <div class="crumb"><a href="{% url 'cleaning_list' %}">Cleaning History</a> / {% if rec %}<a href="{% url 'cleaning_detail' rec.pk %}">{{ rec.date|date:"d M Y" }}</a> / Correct &amp; resubmit{% else %}Upload{% endif %}</div>
+  <h1>{% if rec %}Correct &amp; resubmit cleaning{% else %}Upload panel cleaning photos{% endif %}</h1>
+  <p>Add photos of the panels before and after cleaning.{% if not can_approve %} An Approver checks them before they count.{% endif %}</p>
+</div></div>
+
+{% if rec %}
+  <div class="notice error"><b>Rejected by {{ rec.reviewed_by.get_full_name|default:rec.reviewed_by.get_username }}{% if rec.reviewed_at %} on {{ rec.reviewed_at|date:"d M Y" }}{% endif %}.</b>
+    Reason: {{ rec.review_remarks }}<br>Fix the details, remove wrong photos or add new ones, then resubmit.</div>
+{% endif %}
+
+<form method="post" enctype="multipart/form-data" class="panel" data-busy novalidate>{% csrf_token %}
+  <div class="panel-body">
+    {% if form.non_field_errors or photo_errors %}
+      <div class="notice error"><ul style="margin:0">{% for e in form.non_field_errors %}<li>{{ e }}</li>{% endfor %}{% for e in photo_errors %}<li>{{ e }}</li>{% endfor %}</ul></div>
+    {% endif %}
+    <div class="form-grid">
+      {% include "includes/field.html" with field=form.site %}
+      {% include "includes/field.html" with field=form.date %}
+      {% include "includes/field.html" with field=form.cleaner_name %}
+      {% include "includes/field.html" with field=form.panels_cleaned %}
+      {% include "includes/field.html" with field=form.remarks full=True %}
+      {% if existing %}
+      <div class="full drop">
+        <label>Photos already uploaded</label>
+        <span class="help small muted">Tick a photo to remove it.</span>
+        <div class="thumbs">{% for p in existing %}
+          <label class="tag-{{ p.kind }}" style="cursor:pointer"><img src="{{ p.image.url }}" data-full="{{ p.image.url }}" alt="{{ p.get_kind_display }}">
+            <span><input type="checkbox" name="remove_photo" value="{{ p.pk }}"> Remove ({{ p.get_kind_display|lower }})</span></label>
+        {% endfor %}</div>
+      </div>
+      {% endif %}
+      <div class="drop">
+        <label for="before_photos">{% if rec %}Add more before{% else %}Before{% endif %} cleaning photos</label>
+        <span class="help small muted">Dusty panels – take or choose one or more photos.</span>
+        <input type="file" id="before_photos" name="before_photos" accept="image/*" multiple data-compress>
+      </div>
+      <div class="drop">
+        <label for="after_photos">{% if rec %}Add more after{% else %}After{% endif %} cleaning photos</label>
+        <span class="help small muted">The same panels after cleaning.</span>
+        <input type="file" id="after_photos" name="after_photos" accept="image/*" multiple data-compress>
+      </div>
+    </div>
+    <p class="small muted" style="margin-bottom:0">Photos are made smaller automatically before upload. If the page shows an error, please choose the photos again.</p>
+  </div>
+  <div class="panel-body" style="border-top:1px solid var(--line)"><div class="form-actions">
+    <a class="btn secondary" href="{% if rec %}{% url 'cleaning_detail' rec.pk %}{% else %}{% url 'cleaning_list' %}{% endif %}">Cancel</a>
+    <button class="btn" type="submit">{% if rec %}Resubmit for approval{% elif can_approve %}Save Cleaning{% else %}Submit for approval{% endif %}</button>
+  </div></div>
+</form>
+{% endblock %}

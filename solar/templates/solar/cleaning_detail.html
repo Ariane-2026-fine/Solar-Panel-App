@@ -1,0 +1,66 @@
+{% extends "solar/base.html" %}
+{% block title %}Cleaning {{ rec.site }} {{ rec.date|date:"d-m-Y" }}{% endblock %}
+{% block content %}
+<div class="page-head"><div>
+  <div class="crumb"><a href="{% url 'cleaning_list' %}">Cleaning History</a> / {{ rec.date|date:"d M Y" }}</div>
+  <h1>{{ rec.site.name }} – cleaned on {{ rec.date|date:"d M Y" }}</h1>
+  <p>Uploaded by {{ rec.uploaded_by.get_username|default:"-" }} on {{ rec.created_at|date:"d M Y H:i" }} · {% include "includes/status.html" with obj=rec %}</p>
+</div>
+{% if is_admin %}
+  <form method="post" action="{% url 'cleaning_delete' rec.pk %}" data-confirm="This deletes the cleaning record and all its photos. It can't be undone." data-confirm-title="Delete this cleaning?" data-confirm-ok="Delete" data-confirm-danger="1">{% csrf_token %}
+    <button class="btn danger" type="submit">Delete record</button>
+  </form>
+{% endif %}
+</div>
+
+{% if rec.is_rejected %}
+  <div class="notice error"><b>Rejected by {{ rec.reviewed_by.get_full_name|default:rec.reviewed_by.get_username }}{% if rec.reviewed_at %} on {{ rec.reviewed_at|date:"d M Y H:i" }}{% endif %}.</b> Reason: {{ rec.review_remarks }}
+    {% if can_resubmit %}<div style="margin-top:8px"><a class="btn small" href="{% url 'cleaning_resubmit' rec.pk %}">Correct &amp; resubmit</a></div>{% endif %}</div>
+{% elif rec.is_pending %}
+  <div class="notice warning"><b>Waiting for approval.</b> This cleaning doesn't count as "last cleaned" until an Approver approves it.</div>
+{% endif %}
+
+<div class="two-col">
+  <div>
+    <section class="panel">
+      <div class="panel-head"><h2>Before cleaning ({{ before|length }})</h2></div>
+      <div class="panel-body"><div class="thumbs big">{% for p in before %}<img src="{{ p.image.url }}" data-full="{{ p.image.url }}" alt="Before cleaning" loading="lazy">{% empty %}<span class="muted">No photos.</span>{% endfor %}</div></div>
+    </section>
+    <section class="panel">
+      <div class="panel-head"><h2>After cleaning ({{ after|length }})</h2></div>
+      <div class="panel-body"><div class="thumbs big">{% for p in after %}<img src="{{ p.image.url }}" data-full="{{ p.image.url }}" alt="After cleaning" loading="lazy">{% empty %}<span class="muted">No photos.</span>{% endfor %}</div></div>
+    </section>
+  </div>
+  <aside>
+    {% if rec.is_pending and can_approve %}
+    <section class="panel">
+      <div class="panel-head"><h2>Your decision</h2></div>
+      <div class="panel-body grid">
+        <form method="post" action="{% url 'review' 'cleaning' rec.pk 'approve' %}">{% csrf_token %}
+          <input type="hidden" name="next" value="{{ request.path }}">
+          <button class="btn ok block" type="submit">Approve</button></form>
+        <form method="post" action="{% url 'review' 'cleaning' rec.pk 'reject' %}" class="grid" style="gap:8px">{% csrf_token %}
+          <input type="hidden" name="next" value="{{ request.path }}">
+          <div class="field"><label for="reject-remarks">Reason for rejecting</label>
+            <input type="text" id="reject-remarks" name="remarks" required maxlength="250" placeholder="e.g. after photos missing"></div>
+          <button class="btn danger block" type="submit">Reject</button></form>
+      </div>
+    </section>
+    {% endif %}
+    <section class="panel">
+      <div class="panel-head"><h2>Details</h2></div>
+      <div class="panel-body">
+        <dl class="facts">
+          <dt>Site</dt><dd>{{ rec.site.name }}</dd>
+          <dt>Date</dt><dd>{{ rec.date|date:"d M Y" }}</dd>
+          <dt>Cleaned by</dt><dd>{{ rec.cleaner_name|default:"-" }}</dd>
+          <dt>Panels cleaned</dt><dd>{{ rec.panels_cleaned|default:"-" }}{% if rec.site.panel_count %} of {{ rec.site.panel_count }}{% endif %}</dd>
+          <dt>Remarks</dt><dd>{{ rec.remarks|default:"-"|linebreaksbr }}</dd>
+          <dt>Approval</dt><dd>{{ rec.get_status_display }}{% if rec.reviewed_by %}<div class="muted small">by {{ rec.reviewed_by.get_full_name|default:rec.reviewed_by.get_username }}, {{ rec.reviewed_at|date:"d M Y H:i" }}</div>{% endif %}</dd>
+          {% if rec.review_remarks %}<dt>Approver's remarks</dt><dd>{{ rec.review_remarks }}</dd>{% endif %}
+        </dl>
+      </div>
+    </section>
+  </aside>
+</div>
+{% endblock %}

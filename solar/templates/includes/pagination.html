@@ -1,0 +1,9 @@
+{% load assets %}{% if page.paginator.count %}
+<div class="pagination">
+  <span>Showing {{ page.start_index }}–{{ page.end_index }} of {{ page.paginator.count }}</span>
+  <span class="actions">
+    {% if page.has_previous %}<a class="btn secondary small" href="{% querystring_with page=page.previous_page_number %}">Previous</a>{% endif %}
+    {% if page.has_next %}<a class="btn secondary small" href="{% querystring_with page=page.next_page_number %}">Next</a>{% endif %}
+  </span>
+</div>
+{% endif %}
